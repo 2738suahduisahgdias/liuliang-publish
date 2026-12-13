@@ -1,0 +1,12 @@
+{
+  "platform": "xhs",
+  "scope": "platform",
+  "video": "video.mp4",
+  "quality": "source",
+  "copy": "copy.txt",
+  "title": "一条视频怎样准备三套封面",
+  "tags": ["#视频制作"],
+  "covers": {"3:4": "cover.jpg"},
+  "timing": "pending",
+  "final_click": "pending"
+}

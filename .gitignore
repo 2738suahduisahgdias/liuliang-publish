@@ -1,0 +1,10 @@
+._*
+.DS_Store
+__pycache__/
+*.pyc
+*.sqlite*
+*.db
+*.mp4
+*.mov
+*.zip
+.env*

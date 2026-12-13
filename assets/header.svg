@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 360" width="1200" height="360">
+<defs><linearGradient id="sky" x2="1" y2=".38"><stop stop-color="#101929"/><stop offset="1" stop-color="#173964"/></linearGradient><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#aadfff" stroke-opacity=".09"/></pattern></defs>
+<rect width="1200" height="360" rx="22" fill="url(#sky)"/><rect width="1200" height="360" rx="22" fill="url(#grid)"/>
+<g font-family="Arial,PingFang SC,Microsoft YaHei,sans-serif" font-weight="bold">
+<path fill="#5cf2c6" d="M62 57v26l23-13z"/><text x="101" y="78" font-size="22" letter-spacing="4" fill="#66efce">LIULIANG / PUBLISH</text>
+<text x="56" y="188" font-size="86" fill="white">刘量发布技能</text>
+<text x="62" y="254" font-size="29" fill="#d0e1f9">一条成片，分平台准备、定时与核验</text>
+<text x="64" y="312" font-size="20" letter-spacing="3" fill="#83b1dc">抖音　/　小红书　/　视频号　/　公众号</text>
+<g stroke="#639bcd" fill="none" stroke-width="3"><path d="M793 180H835 Q860 180 860 155V102 Q860 76 885 76H930 M793 180H930 M793 180H835 Q860 180 860 205V258 Q860 284 885 284H930"/></g>
+<g transform="rotate(-7 746 180)"><rect x="674" y="86" width="137" height="188" rx="17" fill="#3869ee" stroke="#85b4ff" stroke-width="3"/><path fill="white" d="M723 136v68l54-34z"/><path d="M696 243h92" stroke="#173b90" stroke-width="7"/><path d="M696 243h62" stroke="#68ffd5" stroke-width="7"/></g>
+<g fill="#102442" stroke="#5374a4" stroke-width="2"><rect x="920" y="40" width="220" height="72" rx="15"/><rect x="920" y="144" width="220" height="72" rx="15"/><rect x="920" y="248" width="220" height="72" rx="15"/></g>
+<g fill="white" font-size="24"><text x="998" y="85">发布包</text><text x="998" y="189">定时发布</text><text x="998" y="293">后台回执</text></g>
+<g fill="none" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"><path stroke="#ffcd71" d="M945 62h16l5 6h17v22h-38z"/><g stroke="#88aaff"><circle cx="964" cy="180" r="18"/><path d="M964 169v12l9 5"/></g><path stroke="#60edce" d="M948 283l11 11 21-23"/></g></g></svg>
