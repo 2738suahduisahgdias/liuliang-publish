@@ -39,6 +39,16 @@ class PublishTests(unittest.TestCase):
         ledger('start',*now,*repost,status=3)
         self.assertIn('第2次',ledger('status'))
 
+    def test_hd(self):
+        for name,size,passed in [('low','720x1280',False),('vertical','1080x1920',True),
+                                 ('square','1080x1080',True)]:
+            file=name+'.mp4'
+            self.command('ffmpeg','-v','error','-f','lavfi','-i','color=s='+size,
+                         '-frames:v','2',file)
+            check=json.loads(self.command(sys.executable,SCRIPTS/'release.py','--check-video',file))
+            self.assertEqual(check['1080p检测'].startswith('达到'),passed)
+            self.assertEqual(check['短边像素'],int(size.split('x')[0]))
+
     def test_source(self):
         for name, size in [('a.mp4','1920x1080'),('c.png','600x800')]:
             self.command('ffmpeg','-v','error','-f','lavfi','-i','color=s='+size,
@@ -61,6 +71,7 @@ class PublishTests(unittest.TestCase):
             out=ext+'.zip'
             report=json.loads(release('--pack',out))
             self.assertEqual(report['画面'],[1920,1080])
+            self.assertTrue(report['1080p检测'].startswith('达到'))
             self.assertEqual(len(report['提醒']),4)
             self.assertEqual(len(report['封面']),1)
             with zipfile.ZipFile(self.root/out) as z:

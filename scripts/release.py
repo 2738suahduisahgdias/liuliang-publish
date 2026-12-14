@@ -42,7 +42,7 @@ def command(*args):
 
 def probe(f):
     return json.loads(command('ffprobe','-v','error','-protocol_whitelist','file',
-        '-show_entries','format=duration,bit_rate,format_name:stream=index,codec_type,codec_name,width,height,avg_frame_rate,bit_rate,sample_rate,channels,duration:stream_disposition=attached_pic:stream_side_data=rotation',
+        '-show_entries','format=duration,bit_rate,format_name:stream=index,codec_type,codec_name,width,height,avg_frame_rate,field_order,bit_rate,sample_rate,channels,duration:stream_disposition=attached_pic:stream_side_data=rotation',
         '-of','json',str(f)))
 
 
@@ -61,6 +61,28 @@ def single_track(info):
         if int(e.get('rotation',0))%180==90:
             w,h = h,w
     return v,w,h
+
+
+def video_check(meta):
+    track,w,h = single_track(meta)
+    fmt = meta['format']
+    length = float(fmt.get('duration') or track.get('duration',0))
+    require(math.isfinite(length) and length>0,'成片时长无效')
+    require('image2' not in fmt['format_name'] and not fmt['format_name'].endswith('_pipe'),'输入不是成片')
+    require(w>0 and h>0,'视频尺寸无效')
+    order = track.get('field_order','unknown')
+    short = min(w,h)
+    if short < 1080:
+        result = '低于 1080p，上传前提示发布者'
+    elif order in ('tt','bb','tb','bt'):
+        result = '像素达标但标记为隔行，不能认定为 1080p'
+    elif order != 'progressive':
+        result = '像素达标，逐行扫描未核实'
+    else:
+        result = '达到 1080p 或以上'
+    return {'画面':[w,h],'短边像素':short,'扫描方式':order,'1080p检测':result,
+            '帧率':track.get('avg_frame_rate'),'码率bps':track.get('bit_rate',fmt.get('bit_rate')),
+            '时长秒':length,'编码':track.get('codec_name')}
 
 
 def read_copy(path):
@@ -98,6 +120,7 @@ def prepare_mp(root, plan, full):
     images = plan.get('images',[])
     require(isinstance(images,list), 'images 须为有序列表')
     files, covers, media = {}, {}, {}
+    hd = {}
     manifest = '公众号清单.json'
     def add(name, role):
         require(isinstance(name,str) and name and '\\' not in name,'请使用相对路径')
@@ -119,7 +142,7 @@ def prepare_mp(root, plan, full):
             require(w>0 and h>0,'媒体尺寸异常')
             media[name] = [w,h]
             if video:
-                require(float(info['format'].get('duration',0))>0,'视频时长无效')
+                hd.update(video_check(info))
             if full or not video:
                 decode(f,track['index'])
         files[name] = f
@@ -132,10 +155,10 @@ def prepare_mp(root, plan, full):
     for name in images:
         add(name,'image')
     checks = {name:file_hash(f) for name,f in files.items()}
-    data = json.dumps({'稿件':plan,'SHA256':checks},ensure_ascii=False,indent=2).encode()
+    data = json.dumps({'稿件':plan,'SHA256':checks,**hd},ensure_ascii=False,indent=2).encode()
     files[manifest] = data
     checks[manifest] = hashlib.sha256(data).hexdigest()
-    return files, checks, {'平台':'微信公众号','类型':plan['kind'],'标题':plan['title'],
+    return files, checks, {**hd,'平台':'微信公众号','类型':plan['kind'],'标题':plan['title'],
                             '封面':covers,'媒体尺寸':media,'状态':'仅本地核验，未提交'}
 
 
@@ -199,10 +222,10 @@ def prepare(path, full):
             require(file_hash(src(covers[ratio]))==cover_hashes[ratio].lower(),ratio+' 封面与已确认版不一致')
     meta = probe(video)
     v,w,h = single_track(meta)
-    fmt = meta['format']
-    length = float(fmt.get('duration') or v.get('duration',0))
-    require(math.isfinite(length) and length>0,'成片时长无效')
-    require('image2' not in fmt['format_name'] and not fmt['format_name'].endswith('_pipe'),'输入不是成片')
+    hd = video_check(meta)
+    length = hd['时长秒']
+    if not hd['1080p检测'].startswith('达到'):
+        warnings.append(hd['1080p检测'])
     quality = plan.get('quality','source')
     require(quality in ('4k','source'),'quality 仅可用 4k 或 source')
     if quality=='4k':
@@ -220,12 +243,11 @@ def prepare(path, full):
         require(checks[vname]==plan['sha256'].lower(),'成片 SHA-256 与确认版不符')
     if full:
         decode(video,v['index'])
-    receipt = {'平台':platform,'标题':title,'话题':tags,'画面':[w,h],'编码':v['codec_name'],
-        '时长秒':length,'帧率':v.get('avg_frame_rate'),'码率bps':v.get('bit_rate',fmt.get('bit_rate')),
+    receipt = {**hd,'平台':platform,'标题':title,'话题':tags,
         '音轨':tracks,'提醒':warnings,'成片全量解码':full,'封面':cover_info,'SHA256':checks.copy(),
         '仍需人工或模型核实':'画面文字、音画、原生分辨率来源、授权及后台状态'}
     brief = [f'# {platform}发布交接','', '本包仅用于此平台。先核对用户指示、目标账号和后台同名作品。仅凭本包不得投稿。遇到待确认或可能已提交的情况先查清，避免重复。',
-             '',f'成片《{vname}》为 {w} × {h}，时长 {length:.3f} 秒。',f'成片 SHA-256 为 {checks[vname]}。',
+             '',f'成片《{vname}》为 {w} × {h}，时长 {length:.3f} 秒。',f"发布前检测结果为{hd['1080p检测']}。仅核对文件规格，原始素材与在线画质另查。",f'成片 SHA-256 为 {checks[vname]}。',
              f'标题为「{title}」。正文和话题仅用《{copy_name}》，避免重复标题。保持原文和段落。']
     for key, label in [('short_title','短标题'),('hotspot','关联热点'),('instructions','本次交接要求')]:
         if key in plan:
@@ -285,13 +307,26 @@ def bundle(out, files, checks):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('plan',type=Path,help='单平台 UTF-8 JSON 清单，素材相对路径按清单目录解析')
+    parser.add_argument('--check-video',type=Path,help='只检测待上传视频的 1080p 规格，不需要清单')
+    parser.add_argument('plan',nargs='?',type=Path,help='单平台 UTF-8 JSON 清单，素材相对路径按清单目录解析')
     action = parser.add_mutually_exclusive_group()
     action.add_argument('--pack',type=Path,metavar='ZIP',help='生成新交接包并核验')
     action.add_argument('--verify',type=Path,metavar='ZIP',help='复核本工具生成的包')
     parser.add_argument('--covers-only',action='store_true',help='ZIP 仅含该平台各尺寸封面')
     parser.add_argument('--full-decode',action='store_true',help='用 ffmpeg 从头到尾解码成片')
     a = parser.parse_args()
+    if a.check_video:
+        if a.plan or a.pack or a.verify or a.covers_only:
+            parser.error('--check-video 单独使用，可附加 --full-decode')
+        video = a.check_video.resolve(strict=True)
+        meta = probe(video)
+        report = video_check(meta)
+        if a.full_decode:
+            decode(video,single_track(meta)[0]['index'])
+        print(json.dumps({'文件':str(video),**report},ensure_ascii=False,indent=2))
+        return
+    if not a.plan:
+        parser.error('请指定清单或 --check-video 视频文件')
     files,checks,report = prepare(a.plan.resolve(strict=True),a.full_decode)
     out = a.pack or a.verify
     if a.covers_only:
