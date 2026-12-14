@@ -23,10 +23,10 @@
 | --- | --- | --- |
 | [抖音](references/douyin.md) | 竖封 3∶4、横封 4∶3、全屏 9∶16，标题与简介分开 | 双封面检测、可关联热点、AI 声明 |
 | [小红书](references/xhs.md) | 3∶4 主封面、可搜索的标题、分段正文 | 话题绑定、信息流裁切、原创资格 |
-| [微信视频号](references/channels.md) | 五种比例封面、短标题和转发描述 | 定时主表单、同步范围、管理列表 |
-| [微信公众号](references/wechat.md) | 按图文或视频稿核对标题、作者、摘要和封面 | 存草稿、发布和群发分别授权 |
+| [微信视频号](references/channels.md) | 按需选择封面、短标题和转发描述 | 定时主表单、同步范围、管理列表 |
+| [微信公众号](references/wechat_mp.md) | 按图文或视频稿核对标题、作者、摘要和封面 | 存草稿、发布和群发分别授权 |
 
-“三平台”默认指前三项。公众号单独指定。五种封面另含 1∶1 和 16∶9，实际上传根据账号提供的槽位选择。
+“三平台”默认指前三项。公众号单独指定。支持图文和视频的本地检查、打包与核验，后台操作见 [Kimi Code 执行流程](references/wechat.md)。封面根据账号提供的槽位按需准备。
 
 <a id="install"></a>
 ## 快速安装
@@ -38,13 +38,13 @@ mkdir -p "$HOME/.agents/skills"
 git clone https://github.com/2738suahduisahgdias/liuliang-publish.git "$HOME/.agents/skills/liuliang-publish"
 ```
 
-重新打开 Codex 会话，输入 `$liuliang-publish`。也可[下载 ZIP](https://github.com/2738suahduisahgdias/liuliang-publish/archive/refs/heads/main.zip)，把含有 `SKILL.md` 的目录改名为 `liuliang-publish`，放入技能目录。
+重新打开 Codex 会话，输入 `$liuliang-publish`。也可[下载 ZIP](https://github.com/2738suahduisahgdias/liuliang-publish/releases/latest/download/liuliang-publish.zip)，解压后将 `liuliang-publish` 文件夹放入技能目录。
 
 | 使用方式 | 需要准备 |
 | --- | --- |
 | 选题、文案、封面规划 | 能加载技能的 Codex 环境、定稿或素材、账号风格参考。出图需要可用的图像工具 |
 | 本地检查、打包 | Python 3.10+、FFmpeg 和 ffprobe。Python 脚本只使用标准库 |
-| 真实投稿 | 已登录的创作者账号、平台允许的操作工具和明确授权。微信渠道还需要本机 Kimi Code 及可复用的后台浏览器通道 |
+| 真实投稿 | 已登录的创作者账号、平台允许的操作工具和明确授权。微信渠道默认使用本机 Kimi Code，通过不干扰前台的后台通道操作 |
 
 <a id="example"></a>
 ## 用自己的视频试跑一次
@@ -65,6 +65,8 @@ echo "$work"
 
 ## 从交接到发布
 
+目标明确且无冲突时，“你直接发”表示现在由助手提交。只问尚未明确的选项。默认使用源清晰度，按实际槽位选封面。视频文案支持 TXT、Markdown 和 Word（DOCX）。本地登记可选，工具故障时用后台记录核对。详见[分平台操作指南](SKILL.md)。
+
 **自己点最后一步**
 
 > 用 $liuliang-publish，把这条视频填到小红书，设为明天北京时间中午 12 点。核对封面和时间后停下，我自己确认发布。
@@ -81,7 +83,7 @@ echo "$work"
 
 - **保留定稿**　用文件哈希核对版本。封面先查近期实发作品，再比对各比例的标题、人物与裁切。
 - **区分权限**　音乐使用权、作品原创声明、AI 合成标识分开处理。关联话题不会自动授权参加活动或购买推广。
-- **防止重复**　按平台、账号和视频 SHA-256 留本地记录。重复编码可能改变哈希，还要查后台。只清理能确认归属且无未保存内容的多余页面。
+- **防止重复**　后台查重，可按平台、账号和视频 SHA-256 辅助登记。重复编码可能改变哈希，还要查后台。只清理能确认归属且无未保存内容的多余页面。
 - **核实结果**　收起日期弹窗，再读主表单。提交后到管理列表核对计划时间。审核中、定时待发、已公开分别记录。
 
 > [!IMPORTANT]

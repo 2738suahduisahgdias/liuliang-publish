@@ -1,0 +1,73 @@
+"""仅用临时素材、临时数据库测试，不访问发布平台。"""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+
+SCRIPTS = Path(__file__).resolve().parents[1] / 'scripts'
+
+
+class PublishTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def command(self, *args, status=0):
+        result = subprocess.run(args, cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, status, result.stderr + result.stdout)
+        return result.stdout
+
+    def test_repost(self):
+        (self.root / 'a.mp4').write_bytes(b'local test')
+        def ledger(action, *args, status=0):
+            return self.command(sys.executable, SCRIPTS/'ledger.py', action,
+                                '--log','test.db','--account','test','--video','a.mp4',
+                                '--platform','xhs',*args,status=status)
+        now = ['--timing','now','--final-click','agent']
+        repost = ['--repost','这条现在由你重发']
+        ledger('status',status=4)
+        ledger('start','--timing','now','--final-click','publisher',status=2)
+        ledger('start',*now)
+        ledger('start',*now,*repost,status=3)
+        ledger('record','--state','live','--evidence','test')
+        ledger('start',*now,status=3)
+        ledger('start',*now,*repost)
+        ledger('start',*now,*repost,status=3)
+        self.assertIn('第2次',ledger('status'))
+
+    def test_source(self):
+        for name, size in [('a.mp4','1920x1080'),('c.png','600x800')]:
+            self.command('ffmpeg','-v','error','-f','lavfi','-i','color=s='+size,
+                         '-frames:v','1',name)
+        plan = dict(platform='channels',video='a.mp4',covers={'3:4':'c.png'},
+                    title='标题',duration=3,tags=['#乙','#甲'])
+        def release(*args,status=0):
+            (self.root/'p.json').write_text(json.dumps(plan))
+            return self.command(sys.executable,SCRIPTS/'release.py','p.json',*args,status=status)
+        for ext in ('md','txt','docx'):
+            name='copy.'+ext
+            plan['copy']=name
+            doc=self.root/name
+            text='正文 GTP-6 #甲 #乙'
+            if ext=='docx':
+                with zipfile.ZipFile(doc,'w') as z:
+                    z.writestr('word/document.xml','<document><p><t>'+text+'</t></p></document>')
+            else:
+                doc.write_text(text,encoding='utf-8')
+            out=ext+'.zip'
+            report=json.loads(release('--pack',out))
+            self.assertEqual(report['画面'],[1920,1080])
+            self.assertEqual(len(report['提醒']),4)
+            self.assertEqual(len(report['封面']),1)
+            with zipfile.ZipFile(self.root/out) as z:
+                self.assertEqual(z.read('视频号-发布文案.'+ext),doc.read_bytes())
+            release('--verify',out)
+        plan['quality']='4k'
+        release(status=1)
+        plan.pop('quality')
+        plan['sha256']='0'*64
+        release(status=1)

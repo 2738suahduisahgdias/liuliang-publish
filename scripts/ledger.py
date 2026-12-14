@@ -72,6 +72,7 @@ def arguments():
                    help="failed、cancelled 仅限有证据确认未提交的情况")
     p.add_argument("--evidence", default="", help="核验依据或另发授权，勿写入密钥、Cookie 等")
     p.add_argument("--url", default="", help="核实过的作品或后台链接")
+    p.add_argument("--repost", action=StoreOnce, help="填本次明确重发指示，自动登记为另发，仍检查在途状态")
     p.add_argument("--new-edition", action="store_true", help="用户明确授权另发，须附依据")
     p.add_argument("--timing", choices=["now", "scheduled"], action=StoreOnce,
                    help="start 必填，按发布者选择立即发布或定时发布")
@@ -87,6 +88,11 @@ def arguments():
         p.error("record 必须提供 --state 和非空 --evidence")
     if a.action != "record" and (a.state or a.url):
         p.error("--state 与 --url 仅用于 record")
+    if a.repost is not None:
+        if a.action != "start" or not a.repost.strip():
+            p.error("--repost 用于 start，须有明确的重发指示")
+        a.new_edition = True
+        a.evidence = ("重发依据：" + a.repost.strip() + " " + a.evidence).strip()
     if a.new_edition and (a.action != "start" or not a.evidence):
         p.error("另发须使用 start --new-edition --evidence 并注明用户授权")
     if a.action == "status" and a.evidence:
@@ -116,7 +122,7 @@ def refusal(a, old, seen):
         if old in PENDING:
             return "须先查后台并记录确定结果，再考虑另发"
         if seen and not a.new_edition:
-            return "已有提交记录，禁止重复发布。明确授权另发须加 --new-edition 和 --evidence"
+            return "已有提交记录，禁止重复发布。核实明确重发授权后可用 --repost"
     elif old in CONFIRMED:
         if a.state in {"failed", "cancelled", "unknown"}:
             return "已有提交证据，不能改记为未提交或结果不明"
@@ -191,6 +197,6 @@ if __name__ == "__main__":
     try:
         code, message = main()
     except (OSError, ValueError, sqlite3.Error) as exc:
-        code, message = 1, f"无法核实或保存记录，请暂停发布并检查。{exc}"
+        code, message = 1, f"无法核实或保存记录，请核对后台和历史回执，本地日志可选。{exc}"
     print(message, file=sys.stderr if code else sys.stdout)
     sys.exit(code)
