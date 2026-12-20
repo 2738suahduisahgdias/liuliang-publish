@@ -16,7 +16,19 @@ class PublishTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
-    def command(self, *args, status=0):
+    def test_gate_denies(self):
+        (self.root/'draft.mp4').write_bytes(b'incomplete')
+        self.command(sys.executable,SCRIPTS/'ledger.py','start','--account','demo','--video','draft.mp4',
+                     '--log','draft.db','--platform','xhs','--timing','now','--final-click','agent',status=1)
+        self.assertFalse((self.root/'draft.db').exists())
+
+    def command(self, *args, status=0, isolate=False):
+        if isolate:
+            # Only stub the expensive AV service for the existing SQLite + archive unit tests.
+            code=('import sys,runpy;from unittest.mock import patch;sys.argv=sys.argv[1:];'
+                  'sys.path.insert(0,'+repr(str(SCRIPTS))+');'
+                  'patch("ll_av_gate.require_output").start();runpy.run_path(sys.argv[0],run_name="__main__")')
+            args=(args[0],'-B','-c',code,*args[1:])
         result = subprocess.run(args, cwd=self.root, capture_output=True, text=True)
         self.assertEqual(result.returncode, status, result.stderr + result.stdout)
         return result.stdout
@@ -26,7 +38,7 @@ class PublishTests(unittest.TestCase):
         def ledger(action, *args, status=0):
             return self.command(sys.executable, SCRIPTS/'ledger.py', action,
                                 '--log','test.db','--account','test','--video','a.mp4',
-                                '--platform','xhs',*args,status=status)
+                                '--platform','xhs',*args,status=status,isolate=True)
         now = ['--timing','now','--final-click','agent']
         repost = ['--repost','这条现在由你重发']
         ledger('status',status=4)
@@ -55,9 +67,9 @@ class PublishTests(unittest.TestCase):
                          '-frames:v','1',name)
         plan = dict(platform='channels',video='a.mp4',covers={'3:4':'c.png'},
                     title='标题',duration=3,tags=['#乙','#甲'])
-        def release(*args,status=0):
+        def release(*args,status=0,isolate=True):
             (self.root/'p.json').write_text(json.dumps(plan))
-            return self.command(sys.executable,SCRIPTS/'release.py','p.json',*args,status=status)
+            return self.command(sys.executable,SCRIPTS/'release.py','p.json',*args,status=status,isolate=isolate)
         for ext in ('md','txt','docx'):
             name='copy.'+ext
             plan['copy']=name
@@ -69,6 +81,8 @@ class PublishTests(unittest.TestCase):
             else:
                 doc.write_text(text,encoding='utf-8')
             out=ext+'.zip'
+            release('--pack',out,status=1,isolate=False)
+            self.assertFalse((self.root/out).exists())
             report=json.loads(release('--pack',out))
             self.assertEqual(report['画面'],[1920,1080])
             self.assertTrue(report['1080p检测'].startswith('达到'))

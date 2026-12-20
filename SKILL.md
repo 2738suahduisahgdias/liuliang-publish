@@ -5,6 +5,24 @@ description: 刘量发布技能。处理抖音、小红书、微信视频号、�
 
 # 刘量发布技能
 
+## 视频理解和音频理解
+
+### 实际文件验收
+
+选镜、剪辑、成片审查与视频发布交接均需执行本技能附带的 scripts/ll_av_gate.py。只写稿、只做策划、只下载、只查技术参数时不擅自处理媒体，也不作视听通过结论。安装 Python 3、FFmpeg 和 ffprobe，登录支持视频理解与音频理解的 Codex CLI，确保可调用 Video Understanding。检查会制作脱敏文件名的短代理，代理仍包含真实画面和声音。每个文件仅在本次明确获准交给工具后使用 --authorize-proxy，不能自动取得发布权限。
+
+```sh
+python3 -B scripts/ll_av_gate.py "$视频" --stage source --out "$视频.av/source" --authorize-proxy
+python3 -B scripts/ll_av_gate.py "$视频" --stage final --out "$视频.av/final" --authorize-proxy
+python3 -B scripts/ll_av_gate.py "$视频" --stage final --out "$视频.av/final" --verify-only --deliver "$交付路径"
+python3 -B scripts/ll_av_gate.py "$视频" --stage publish --out "$视频.av/publish" --authorize-proxy
+```
+
+按当前环节选择命令。原件可用 --start 和 --seconds 限定实际选段，返回问题供重剪。交付和发布必须按版本核对整段。每个已知动作和剪口都追加 --cut 秒数，在剪口前后密集复看。明确要求无声且核实文件不含音轨才可加 --silent-requested。只有环境声、原声或音效也必须实听。有授权可对单次制作命令设置 LL_AV_AUTHORIZED_FILE 为本次成片绝对路径，自动执行对应文件的理解。发布登记与打包仅读已有发布前回执。
+
+有授权时用 video-tool:video-understanding 的 get_metadata 与 video_view，按同一时间窗请求 modalities=["frames","audio"]。画面和声音逐项核对工具返回的内容，按时码检查两者是否对应。抽样不等于逐帧。只看首尾、漏听中段、文件改版、未获授权、工具不可用、证据不足均不能判通过。保留未审稿和具体原因。修后复核问题时段及前后接缝，再验整版。保留原速人声、音乐和混音的独立判断。技术初检、分镜、字幕和人工勾选均不能替代回执。
+
+
 用中文执行。用户说“刘量发布技能”即可启用。自动承担素材核对、可逆准备、状态追踪和验收。若用户只问能力，直接展示 [能力清单](references/capabilities.md)，不要开始投稿。
 
 ## 执行原则

@@ -53,23 +53,24 @@ git clone https://github.com/2738suahduisahgdias/liuliang-publish.git "$HOME/.ag
 <a id="example"></a>
 ## 用自己的视频试跑一次
 
-把带音轨的 MP4 和一张 1080 × 1440 的 JPG 放在仓库外。下面的命令从仓库根目录运行，替换两条素材路径即可。示例使用原片规格，不要求 4K。
+把带音轨的 MP4 和一张 1080 × 1440 的 JPG 放在仓库外。仅在本次成片获准交给视频理解工具后运行下列命令。先配置支持视频与音频理解的 Codex CLI，安装 FFmpeg 和 ffprobe。检查会传送包含实际画面和声音的临时代理，按时码复看剪口，文件换版后重新核验。缺少授权时只做本地规格检查。下列命令从仓库根目录运行，替换两条素材路径即可。示例使用原片规格，不要求 4K。
 
 ```sh
 work="$(mktemp -d)"
 cp examples/xhs.json examples/copy.txt "$work/"
 cp "/path/to/video.mp4" "$work/video.mp4"
 cp "/path/to/cover.jpg" "$work/cover.jpg"
+python3 -B scripts/ll_av_gate.py "$work/video.mp4" --stage publish --out "$work/video.mp4.av/publish" --authorize-proxy
 python3 scripts/release.py "$work/xhs.json" --pack "$work/xhs.zip"
 python3 scripts/release.py "$work/xhs.json" --verify "$work/xhs.zip"
 echo "$work"
 ```
 
-打开输出目录中的 `xhs.zip`，检查成片、封面、文案与发布说明。两条命令都在本地执行。正式使用前，把[示例清单](examples/xhs.json)和[示例文案](examples/copy.txt)换成你的定稿。更多参数见[本地工具说明](references/tools.md)。
+打开输出目录中的 `xhs.zip`，检查成片、封面、文案与发布说明。打包、校对只读取本地文件及本次发布前回执。正式使用前，把[示例清单](examples/xhs.json)和[示例文案](examples/copy.txt)换成你的定稿。更多参数见[本地工具说明](references/tools.md)。
 
 ## 从交接到发布
 
-目标明确且无冲突时，“你直接发”表示现在由助手提交。只问尚未明确的选项。默认使用源清晰度，按实际槽位选封面。视频文案支持 TXT、Markdown 和 Word（DOCX）。本地登记可选，工具故障时用后台记录核对。详见[分平台操作指南](SKILL.md)。
+目标明确且无冲突时，“你直接发”表示现在由助手提交。只问尚未明确的选项。默认使用源清晰度，按实际槽位选封面。视频文案支持 TXT、Markdown 和 Word（DOCX）。视频打包及发起发布必须核验实际回执。查重记录可通过后台补核，不能代替视听检查。详见[分平台操作指南](SKILL.md)。
 
 **自己点最后一步**
 

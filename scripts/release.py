@@ -334,6 +334,14 @@ def main():
         require(report['封面'],'未指定要单独打包的封面')
         files = {k:files[k] for k in report['封面']}
         checks = {k:checks[k] for k in files}
+    import sys as _sys
+    from pathlib import Path as _Path
+    _sys.path.insert(0,str(_Path(__file__).resolve().parent))
+    from ll_av_gate import require_output
+    if not a.covers_only:
+        for name,item in files.items():
+            if isinstance(item,Path) and ('-成片-' in name or item.suffix.lower() in ('.mp4','.mov','.m4v','.mkv','.webm')):
+                require_output(item,stage='publish')
     if out:
         require(out.suffix.lower()=='.zip','请使用 .zip 文件名')
         if a.pack:

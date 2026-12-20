@@ -175,6 +175,11 @@ def ledger(db, a, key):
 
 def main():
     a = arguments()
+    import sys as _sys
+    from pathlib import Path as _Path
+    _sys.path.insert(0,str(_Path(__file__).resolve().parent))
+    from ll_av_gate import require_output
+    if a.action=='start':require_output(a.video.resolve(strict=True),stage='publish')
     os.umask(0o077)
     key = (a.platform, a.account, fingerprint(a.video))
     print("平台、账号、视频 SHA-256", *key)
