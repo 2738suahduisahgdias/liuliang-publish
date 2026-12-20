@@ -8,7 +8,13 @@ def has(v):
     return isinstance(v,str) and v.strip() not in ('','待填','待核','未核实','未听','未看','...')
 def num(v):
     return type(v) in (int,float) and math.isfinite(v)
+
+import importlib.util as _ilu28
+_spec28=_ilu28.spec_from_file_location('_ll_rules28',Path(__file__).resolve().with_name('ll_rules28.py'))
+rules28=_ilu28.module_from_spec(_spec28)
+_spec28.loader.exec_module(rules28)
 def check(d, stage):
+    rules28.pre(d)
     n=d['时长']
     require(num(n) and n>0 and has(d['画幅']) and d['画幅']==d['指定画幅'],'时长或画幅不符')
     require(num(d['原片起点']) and d['原片起点']>=0 and (not d['指定开头'] or d['原片起点']==0),'指定开头不得截取中段')
@@ -63,9 +69,9 @@ def check(d, stage):
     for key in ITEMS:
         rec=d['验收'][key]
         interval(rec)
-        require(rec['结论']=='通过' and has(rec['证据']),key+'未核实或不合格')
+        require((rec['结论']=='通过' or (key=='人声' and voice is None and rec['结论']=='不适用')) and has(rec['证据']),key+'未核实或不合格')
     require(d['未覆盖'] == [],'仍有未覆盖的必要检查')
-def example():
+def _base_example():
     scope={'起':0,'止':10}
     return {'指定画幅':'横版','画幅':'横版','指定开头':True,'原片起点':0,'时长':10,'指定时长':10,
         '定位':'','创意':'','运镜与组合':'','人声':{'速度':1,'保留停顿呼吸':False,'原速独听':''},
@@ -73,6 +79,13 @@ def example():
         '动作和转场':[{'时间':0,'动作':'','对应拍点':0}],'联合视听':[{**scope,'方法':'','所见':'','所听或无声核实':'','对应判断':'','已实看':False,'已实听':False,'通过':False}],
         '整版复看':False,'完整解码':False,'去字静音检查':'','整体创意合格':False,'未覆盖':['待核实'],
         '验收':{k:{**scope,'结论':'未核实','证据':''} for k in ITEMS}}
+def example():
+    d=_base_example()
+    d.update({k:'' for k in ['定稿','目标观众','核心卖点','情绪','黄金三秒','视觉风格','选材依据','技术方案']})
+    d['分镜'][0].update(原文='',运镜='',来源='',分排=[])
+    if d.get('人声') is not None:d['人声'].update(前两句='',量声调=None)
+    if d.get('音乐') is not None:d['音乐'].update(曲名版本='',使用区间='',情绪变化='')
+    return d
 if __name__=='__main__':
     p=argparse.ArgumentParser(allow_abbrev=False,description=__doc__+' 无配音或无配乐的对应字段填 null。')
     p.add_argument('--example',action='store_true')
@@ -93,6 +106,7 @@ if __name__=='__main__':
             import ll_av_gate as av
             require(a.media and a.av_dir,'终审需要 --media 实际文件与 --av-dir 视听证据目录')
             duration,sound=av.probe(a.media)
+            rules28.deliverable(a.media,{'duration':duration,'ratio':{'横版':'16:9','竖版':'9:16','方形':'1:1'}.get(d['画幅'],d['画幅'])})
             require(abs(d['时长']-duration)<.001,'申报时长与实际时长不符')
             silent=d.get('明确无声') is True
             require(silent==a.silent_requested and silent==(not sound),'无声任务需要明确指定并核实无音轨')

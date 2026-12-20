@@ -7,7 +7,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 ROLES=('voice','music','sfx','ambience','original')
 SAFE='mov,matroska,webm,wav,mp3,aiff,flac,ogg,aac'
-VERSION='ll.review.2'
+
+import importlib.util as _ilu28
+_spec28=_ilu28.spec_from_file_location('_ll_rules28',Path(__file__).resolve().with_name('ll_rules28.py'))
+rules28=_ilu28.module_from_spec(_spec28)
+_spec28.loader.exec_module(rules28)
+VERSION='ll.review.3-28'
 def need(ok,why):
     if not ok:raise ValueError(why)
 def number(x):
@@ -95,6 +100,7 @@ def prepare(av,path,project,cuts,silent):
         if t.get('sha256') is not None:need(t['sha256']==sha,'分轨已换版')
         need(sha!=av.reader.digest(Path(path)) and sha not in [i['sha256'] for i in data['tracks'].values()],'不能把成片或同一轨道当成独立分轨')
         data['tracks'][role]=dict(path=p,start=start,seconds=n,sha256=sha)
+    rules28.project(project,data,path)
     return data
 
 @contextmanager
@@ -149,6 +155,7 @@ def evidence(av,d,mode):
     if len(d['analysis'])>1 or mode in ('guided','blind'):
         av.cover([(x['start'],min(x['end'],x['start']+x['duration']+1e-6)) for x in d['analysis']],d['start'],d['end'])
     for part in d['analysis']:
+        if mode=='guided':rules28.review_window(part,d['hasAudio'])
         if not d['issues']:need(not part['issues'],'窗口仍有未解决的问题')
         need(abs(part['duration']-part['end']+part['start'])<=.10,'片段与原件时长不符')
         for key in ('visual','heard','judgement'):
@@ -180,7 +187,7 @@ def parts(av,project,path,box,check=None,workers=2):
     sha=av.reader.digest(Path(path))
     jobs={'source'+str(i):('source',r) for i,r in enumerate(project['sources'])}
     jobs.update({k:('stem',dict(v,role=k)) for k,v in project['tracks'].items()})
-    if project['regions']!=[[0,0,1,1]]:
+    if project['regions']:
         jobs.update({'region'+str(i):('region',dict(path=str(path),seconds=project['duration'],box=b,sha256=sha)) for i,b in enumerate(project['regions'])})
     def one(key):
         mode,x=jobs[key]
@@ -429,7 +436,7 @@ def stage_data(av,path,folder,cfg,stage,check,prior=None,callbacks=(None,None)):
     blind_done=time.time_ns()
     if prior and fingerprint(cfg)==prior['cfgHash']:
         observed={k:v for k,v in prior['observations'].items() if not k.startswith('region')}
-        if cfg['regions']!=[[0,0,1,1]]:
+        if cfg['regions']:
             # A lossless picture stream copy permits reuse only on identical decoded frames.
             if picture_hash(path)==prior['pictureHash']:
                 observed.update({k:v for k,v in prior['observations'].items() if k.startswith('region')})
@@ -444,7 +451,7 @@ def stage_data(av,path,folder,cfg,stage,check,prior=None,callbacks=(None,None)):
     audio=audio_stats(path,cfg) if cfg['sound'] else {}
     visual=motion(path,cfg,audio)
     continuity=long_review(av,path,cfg)
-    prompt=summarize(cfg,observed,blind,audio,visual)
+    prompt=rules28.prompt()+'\n'+summarize(cfg,observed,blind,audio,visual)
     if continuity:
         prompt+='。整片解码抽样的疑似重复时刻和长停留段，逐条核对，静帧不一定是问题。'+json.dumps(continuity,ensure_ascii=False)[:1600]
     timings=sorted(set(cfg['events']+cfg['cuts']))
@@ -454,6 +461,7 @@ def stage_data(av,path,folder,cfg,stage,check,prior=None,callbacks=(None,None)):
         lambda:inspect(av,path,box/'calls/guided','guided',prompt,cuts=timings,check=check,stage=stage),'guided')
     need(guided['record']!=blind['record'] and guided['sha256']==sha,'未取得独立对照审片结果')
     # An independent objection cannot be dropped simply because the other review passed.
+    rules28.voice_check(cfg,guided)
     problems=list(blind['issues'])+list(guided['issues'])
     n=cfg['duration']
     if audio:
@@ -494,6 +502,9 @@ def audit_record(av,fold,stage,actual,report,proof):
     need(1<=len(rounds)<=2,'轮次异常')
     x=rounds[-1]
     cfg=x['project']
+    need(cfg.get('rules')==rules28.VERSION,'缺28章本版工程记录')
+    rules28.deliverable(actual,cfg)
+    rules28.voice_check(cfg,x['guided'])
     need(x['sha256']==report['sha256']==av.reader.digest(actual) and fingerprint(cfg)==x['cfgHash'],'交付文件或工程发生变化')
     need(not x['issues'] and x['blindDone']<=x['guidedStarted'] and x['blind']['record']!=x['guided']['record'],'独立审片未通过')
     for kind in ('blind','guided'):
@@ -517,7 +528,7 @@ def audit_record(av,fold,stage,actual,report,proof):
     for k in cfg['tracks']:
         unit=evidence(av,x['observations'][k],'stem')
         need(not unit['issues'] and abs(unit['end']-cfg['duration'])<.12,'独听未通过')
-    if cfg['regions']!=[[0,0,1,1]]:
+    if cfg['regions']:
         for i in range(len(cfg['regions'])):
             d=evidence(av,x['observations']['region'+str(i)],'region')
             need(not d['issues'] and abs(d['end']-cfg['duration'])<.12,'区域实看未通过')
