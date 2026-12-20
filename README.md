@@ -53,14 +53,14 @@ git clone https://github.com/2738suahduisahgdias/liuliang-publish.git "$HOME/.ag
 <a id="example"></a>
 ## 用自己的视频试跑一次
 
-把带音轨的 MP4 和一张 1080 × 1440 的 JPG 放在仓库外。仅在本次成片获准交给视频理解工具后运行下列命令。先配置支持视频与音频理解的 Codex CLI，安装 FFmpeg 和 ffprobe。检查会传送包含实际画面和声音的临时代理，按时码复看剪口，文件换版后重新核验。缺少授权时只做本地规格检查。下列命令从仓库根目录运行，替换两条素材路径即可。示例使用原片规格，不要求 4K。
+准备带音轨的 MP4、封面和工程清单。参见 SKILL.md 中的实际文件验收，列出本版原片、实际独立轨、剪口和动作。仅在原片、各轨、当前版本与制作资料都获本次授权后运行。先配置支持视频与音频理解的 Codex CLI，安装 FFmpeg 和 ffprobe。检查会传送包含实际画面和声音的临时代理，按时码复看剪口，文件换版后重新核验。缺少授权时只做本地规格检查。下列命令从仓库根目录运行，替换视频、封面和原工程清单路径。示例使用原片规格，不要求 4K。
 
 ```sh
 work="$(mktemp -d)"
 cp examples/xhs.json examples/copy.txt "$work/"
 cp "/path/to/video.mp4" "$work/video.mp4"
 cp "/path/to/cover.jpg" "$work/cover.jpg"
-python3 -B scripts/ll_av_gate.py "$work/video.mp4" --stage publish --out "$work/video.mp4.av/publish" --authorize-proxy
+python3 -B scripts/ll_av_gate.py "$work/video.mp4" --stage publish --project "/path/to/project.json" --out "$work/video.mp4.av/publish" --authorize-proxy
 python3 scripts/release.py "$work/xhs.json" --pack "$work/xhs.zip"
 python3 scripts/release.py "$work/xhs.json" --verify "$work/xhs.zip"
 echo "$work"

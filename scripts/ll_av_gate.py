@@ -16,6 +16,16 @@ def _reader():
     return module
 reader=_reader()
 
+def _six_module():
+    spec=importlib.util.spec_from_file_location('_ll_av_six',Path(__file__).resolve().with_name('ll_av_six.py'))
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+six=_six_module()
+def _api():
+    import types
+    return types.SimpleNamespace(**{k:globals()[k] for k in ('reader','probe','_load','_detail','cover','verified')})
+
 def _need(ok, reason):
     if not ok:
         raise ValueError(reason)
@@ -102,6 +112,11 @@ def _validate(path,folder,r,stage,allow_silent=False,start=0,seconds=None,cuts=N
         _need(_number(t),'剪口时码无效')
         if start<t<end:
             _need(any(a<=max(start,t-.10)+.002 and b>=min(end,t+.10)-.002 for a,b in dense),'缺少剪口前后加密查看')
+    if stage!='source':
+        proof=_load(Path(folder)/'six/result.json')
+        _need(r.get('six')==six.fingerprint(proof),'六项检查缺失或记录已更改')
+        six.audit_record(_api(),folder,stage,Path(path),r,proof)
+        _need(sorted(set(cuts or []))==proof['rounds'][-1]['project']['cuts'],'工程剪口已改变')
     return detail
 
 def _marker(folder,stage):
@@ -126,6 +141,9 @@ def verified(path,folder,stage='final',*,start=0,seconds=None,cuts=None):
     try:
         m=_load(_marker(folder,stage))
         if m.get('approved') is not True or m['stage']!=stage:return False
+        if stage!='source' and cuts is not None:
+            if not all(_number(v) for v in cuts):return False
+            cuts=sorted(set(round(t,6) for t in cuts))
         if m['start']!=start or m['seconds']!=seconds or (cuts is not None and list(cuts)!=m['cuts']):return False
         r=_load(Path(folder)/'视频理解.json')
         if r['record']!=m['record'] or r['sha256']!=m['sha256']:return False
@@ -134,7 +152,7 @@ def verified(path,folder,stage='final',*,start=0,seconds=None,cuts=None):
     except (OSError,ValueError,KeyError,TypeError,IndexError,AttributeError,OverflowError):
         return False
 
-def run(path,folder,stage='final',consent=False,cuts=None,allow_silent=False,check=None,start=0,seconds=None):
+def run(path,folder,stage='final',consent=False,cuts=None,allow_silent=False,check=None,start=0,seconds=None,project=None,repair_to=None,before_window=None,after_window=None):
     marker=_marker(folder,stage)
     reader.write(marker,{'approved':False})
     _need(consent is True,'未授权本次代理交给视听工具。仅可保留未审草稿，不能通过验收')
@@ -144,7 +162,13 @@ def run(path,folder,stage='final',consent=False,cuts=None,allow_silent=False,che
     _need(stage=='source' or (start==0 and (seconds is None or seconds>=duration)),'终审不可只审片段')
     cuts=list(cuts or [])
     _need(all(_number(t) for t in cuts),'无效剪口')
-    r=reader.inspect_video(Path(path).resolve(),folder,stage=stage,enabled=True,check=check,cuts=cuts,start=start,seconds=seconds)
+    if stage!='source':
+        _need(seconds is None or abs(duration-seconds)<.0001,'终审请提交完整视频')
+        r=six.execute(_api(),path,folder,stage,project,cuts,allow_silent,check,repair_to,before_window,after_window)
+        path=Path(r.get('repaired',path))
+        cuts=_load(Path(folder)/'six/result.json')['rounds'][-1]['project']['cuts']
+        return accept(path,folder,r,stage,allow_silent=allow_silent,cuts=cuts)
+    r=reader.inspect_video(Path(path).resolve(),folder,stage=stage,enabled=True,check=check,cuts=cuts,start=start,seconds=seconds,before_window=before_window,after_window=after_window)
     return accept(path,folder,r,stage,allow_silent=allow_silent,start=start,seconds=seconds,cuts=cuts)
 
 def require_output(path,stage='final',cuts=None,allow_silent=False):
@@ -155,10 +179,12 @@ def require_output(path,stage='final',cuts=None,allow_silent=False):
     if verified(path,folder,stage,cuts=cuts):
         return
     if stage!='publish' and os.environ.get('LL_AV_AUTHORIZED_FILE')==str(path):
-        run(path,folder,stage,True,cuts,allow_silent)
+        config=os.environ.get('LL_AV_PROJECT')
+        _need(stage=='source' or config,'请用 LL_AV_PROJECT 明确指定本次获准的独立轨和工程清单')
+        run(path,folder,stage,True,cuts,allow_silent,project=config)
         return
     extra=''.join(f' --cut {t}' for t in (cuts or []))+(' --silent-requested' if allow_silent else '')
-    raise ValueError(f'仅保留为未审稿。请在获准后运行 python3 -B scripts/ll_av_gate.py "{path}" --stage {stage} --out "{folder}" --authorize-proxy{extra}，完成核验后重试。')
+    raise ValueError(f'仅保留为未审稿。请在获准后运行 python3 -B scripts/ll_av_gate.py "{path}" --stage {stage} --out "{folder}" --authorize-proxy{extra}{"" if stage=="source" else " --project 工程清单.json"}，完成核验后重试。')
 
 def deliver(path,folder,out,cuts=None):
     import shutil, tempfile, os
@@ -170,10 +196,10 @@ def deliver(path,folder,out,cuts=None):
         tmp=Path(d)/'checked'
         shutil.copyfile(path,tmp)
         _need(verified(tmp,folder,'final',cuts=cuts),'复制期间发生换版，停止交付')
-        os.link(tmp,out)
+        six.install_copy(tmp,out)
 
 def main():
-    p=argparse.ArgumentParser(description="真实视听检查。仅 --authorize-proxy 才传本次代理。失败时不通过。")
+    p=argparse.ArgumentParser(allow_abbrev=False,description="真实视听检查。仅 --authorize-proxy 才传本次代理。失败时不通过。")
     p.add_argument('file',type=Path)
     p.add_argument('--out',type=Path,required=True)
     p.add_argument('--stage',choices=['source','final','publish'],default='final')
@@ -183,14 +209,22 @@ def main():
     p.add_argument('--authorize-proxy',action='store_true')
     p.add_argument('--silent-requested',action='store_true')
     p.add_argument('--verify-only',action='store_true')
+    p.add_argument('--project',type=Path,help='含本版制作目标、选镜、轨道、区域与剪口的可信工程 JSON')
+    p.add_argument('--repair-to',type=Path,help='仅对可修正的问题另存一份返修稿，复审通过前不可交付')
     p.add_argument('--deliver',type=Path,help='整片验收成功后复制到新的交付文件，不覆盖旧版')
     a=p.parse_args()
+    if a.verify_only and (a.repair_to or a.authorize_proxy):p.error('只读复验不能发起制作或上传')
+    if a.repair_to and a.stage!='final':p.error('仅成片验收阶段可以生成返修稿')
     if a.deliver and a.stage!='final':p.error('原片观察和发布准备不能替代终审')
     try:
         if a.verify_only:
             _need(verified(a.file,a.out,a.stage,start=a.start,seconds=a.seconds,cuts=a.cut or None),'没有与当前文件相符的完整视听结果')
+            if a.project and a.stage!='source':
+                x=_load(a.out/'six/result.json')['rounds'][-1]
+                _need(six.fingerprint(six.prepare(_api(),a.file,a.project,a.cut,a.silent_requested))==x['cfgHash'],'工程或分轨已改变')
         else:
-            run(a.file,a.out,a.stage,a.authorize_proxy,a.cut,a.silent_requested,start=a.start,seconds=a.seconds)
+            r=run(a.file,a.out,a.stage,a.authorize_proxy,a.cut,a.silent_requested,start=a.start,seconds=a.seconds,project=a.project,repair_to=a.repair_to)
+            a.file=Path(r.get('repaired',a.file))
         if a.deliver:deliver(a.file,a.out,a.deliver,a.cut or None)
         if a.stage=='source':
             print('已观察原片，需核对记录中的问题和可用区间。不能替代成片验收。')

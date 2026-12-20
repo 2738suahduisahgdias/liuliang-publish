@@ -9,21 +9,29 @@ description: 刘量发布技能。处理抖音、小红书、微信视频号、�
 
 ### 实际文件验收
 
-选镜、剪辑、成片审查与视频发布交接均需执行本技能附带的 scripts/ll_av_gate.py。只写稿、只做策划、只下载、只查技术参数时不擅自处理媒体，也不作视听通过结论。安装 Python 3、FFmpeg 和 ffprobe，登录支持视频理解与音频理解的 Codex CLI，确保可调用 Video Understanding。检查会制作脱敏文件名的短代理，代理仍包含真实画面和声音。每个文件仅在本次明确获准交给工具后使用 --authorize-proxy，不能自动取得发布权限。
+每次用到视频时，选镜和交付分别执行同目录 scripts/ll_av_gate.py。准备 Python 3.10+、FFmpeg、ffprobe 和登录后能使用 Video Understanding 的 Codex CLI。逐项确认当次原片选段、分轨、视频代理、脚本及审片资料获准交给工具后，才能加 --authorize-proxy。不要把密钥、客户资料或未授权原件写入工程。仅写稿、查技术参数或检索时不传媒体，也不能宣称审片通过。
 
-```sh
-python3 -B scripts/ll_av_gate.py "$视频" --stage source --out "$视频.av/source" --authorize-proxy
-python3 -B scripts/ll_av_gate.py "$视频" --stage final --out "$视频.av/final" --authorize-proxy
-python3 -B scripts/ll_av_gate.py "$视频" --stage final --out "$视频.av/final" --verify-only --deliver "$交付路径"
-python3 -B scripts/ll_av_gate.py "$视频" --stage publish --out "$视频.av/publish" --authorize-proxy
+1. 先看原件再选镜。记录主体、人物情绪、动作起止、事件结果、原声和可用时间码，缺失信息如实说明。可用 --start 与 --seconds 限制选段。无原片的程序生成画面需在工程中注明 generated 为 true 并给出生成说明。
+2. 将实际使用的人声干轨、音乐、现场声、音效分别导出为同起点、同长度的独立文件，保留停顿与空白。分别原速实听，再对照混音。没有使用的轨道不虚构。仅有现场原声的单一原片直剪允许 singleTake 配合 original，路径、入点和时长要与原片一致。只有明确要求无声且实测无音轨时用空 tracks 与 --silent-requested。
+3. 独立盲审先看整片、听混音，另一会话再读目标、原件和轨道观察并对照。按时间窗采样，工具须返回足够画面、真实音频与连续时间覆盖。人工自评、音量数值和手写通过记录都不能代替。
+4. 声音起点、动作峰值与节拍对照，动作和剪口分别填 events 与 cuts，单位均为秒。围绕动作和剪口加密看片。
+5. 分屏应列出所有区域的归一化左、上、宽、高。分区独立看，核实运动、遮挡、与原片的关系及连续性。
+6. 能用原轨修的混音问题可加 --repair-to 另存修订稿。仅编辑明确划出 safeTailEnd 且无对白、无现场声、问题确属尾部冗长时可自动收尾。仅对已有独立拟音轨的工程，可提供 sfxEdits 数组。每项的 start、end 指原轨片段，to 是已经在 events 或 cuts 声明的目标时码。单次移动最多半秒，返修版另存独立音轨并重新独听。旧稿不变。新旧问题窗对照后整版重新盲审和对照审片。其他情况退回重剪，提交 previous 和 previousIssues。未授权、缺轨、工具失败、仍有问题、换版均不得交付。原片、混音和证据在复核时必须可访问。发布另需授权。
+
+工程清单为可信的本机 JSON。以下只说明字段，填写当前任务实测值。sources 中每条需提供原件路径 path、原片起点 start、长度 seconds、时间线落点 at 和用途 intent。轨道路径相对于清单所在目录。允许用包含 path、start、seconds 的对象引用分轨范围。
+
+```json
+{"genre":"片型","goal":"制作目标","script":"脚本或镜头动作清单","sources":[{"path":"原片.mp4","start":0,"seconds":1,"at":0,"intent":"选镜用途"}],"tracks":{"voice":"人声.wav","music":"音乐.wav","ambience":"现场.wav","sfx":"音效.wav"},"requiredTracks":["voice","music","ambience","sfx"],"regions":[[0,0,1,1]],"events":[],"cuts":[]}
 ```
 
-按当前环节选择命令。原件可用 --start 和 --seconds 限定实际选段，返回问题供重剪。交付和发布必须按版本核对整段。每个已知动作和剪口都追加 --cut 秒数，在剪口前后密集复看。明确要求无声且核实文件不含音轨才可加 --silent-requested。只有环境声、原声或音效也必须实听。有授权可对单次制作命令设置 LL_AV_AUTHORIZED_FILE 为本次成片绝对路径，自动执行对应文件的理解。发布登记与打包仅读已有发布前回执。
+```sh
+python3 -B scripts/ll_av_gate.py "$原片" --stage source --out "$原片.av/source" --authorize-proxy
+python3 -B scripts/ll_av_gate.py "$视频" --stage final --project "$工程" --out "$视频.av/final" --authorize-proxy --repair-to "$返修新路径"
+python3 -B scripts/ll_av_gate.py "$通过的版本" --stage final --out "$视频.av/final" --verify-only --deliver "$交付新路径"
+python3 -B scripts/ll_av_gate.py "$通过的版本" --stage publish --project "$对应工程" --out "$通过的版本.av/publish" --authorize-proxy
+```
 
-有授权时用 video-tool:video-understanding 的 get_metadata 与 video_view，按同一时间窗请求 modalities=["frames","audio"]。画面和声音逐项核对工具返回的内容，按时码检查两者是否对应。抽样不等于逐帧。只看首尾、漏听中段、文件改版、未获授权、工具不可用、证据不足均不能判通过。保留未审稿和具体原因。修后复核问题时段及前后接缝，再验整版。保留原速人声、音乐和混音的独立判断。技术初检、分镜、字幕和人工勾选均不能替代回执。
-
-
-用中文执行。用户说“刘量发布技能”即可启用。自动承担素材核对、可逆准备、状态追踪和验收。若用户只问能力，直接展示 [能力清单](references/capabilities.md)，不要开始投稿。
+按阶段调用。查看 six/result.json 的版本、问题与审核记录。保留证据目录，返修后使用新文件与 six/revised-project.json。制作脚本需要读取同名文件旁的 .av/final 目录，指定文件自动发起检查时同时设置 LL_AV_AUTHORIZED_FILE 与 LL_AV_PROJECT。登记与打包只复核本版 .av/publish 记录。
 
 ## 执行原则
 

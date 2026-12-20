@@ -74,12 +74,13 @@ def example():
         '整版复看':False,'完整解码':False,'去字静音检查':'','整体创意合格':False,'未覆盖':['待核实'],
         '验收':{k:{**scope,'结论':'未核实','证据':''} for k in ITEMS}}
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__+' 无配音或无配乐的对应字段填 null。')
+    p=argparse.ArgumentParser(allow_abbrev=False,description=__doc__+' 无配音或无配乐的对应字段填 null。')
     p.add_argument('--example',action='store_true')
     p.add_argument('stage',nargs='?',choices=['preflight','review'])
     p.add_argument('record',nargs='?',type=Path)
     p.add_argument('--media',type=Path)
     p.add_argument('--av-dir',type=Path)
+    p.add_argument('--project',type=Path)
     p.add_argument('--authorize-proxy',action='store_true')
     p.add_argument('--silent-requested',action='store_true')
     a=p.parse_args()
@@ -96,8 +97,10 @@ if __name__=='__main__':
             silent=d.get('明确无声') is True
             require(silent==a.silent_requested and silent==(not sound),'无声任务需要明确指定并核实无音轨')
             cuts=sorted(set(h['时间'] for h in d['动作和转场'] if 0<h['时间']<duration))
-            if a.authorize_proxy:av.run(a.media,a.av_dir,'final',True,cuts,silent)
-            require(av.verified(a.media,a.av_dir,'final',cuts=cuts),'缺少本版完整视听结果或剪口复核')
+            if a.authorize_proxy:av.run(a.media,a.av_dir,'final',True,None,silent,project=a.project)
+            require(av.verified(a.media,a.av_dir,'final'),'缺少本版完整视听结果或剪口复核')
+            project=av._load(a.av_dir/'six/result.json')['rounds'][-1]['project']
+            require(set(round(t,6) for t in cuts)<=set(project['cuts']+project['events']),'动作或剪口未在工程中实审')
     except (OSError,KeyError,TypeError,json.JSONDecodeError) as e:p.error('文件或字段异常 '+str(e))
     except ValueError as e:sys.exit('未通过 '+str(e))
     print('制作预检通过，尚未审片。' if a.stage=='preflight' else '终审记录与本版实际视听回执相符，发布仍需独立授权。')
