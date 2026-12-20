@@ -146,6 +146,8 @@ def evidence(av,d,mode):
         need(all(q['frames']==0 and q['audio'] is True for a in d['analysis'] for q in a['receipts']),'独听必须只请求音频')
     if mode=='region':need(not d['hasAudio'],'分区实看未隔离混音')
     av.cover([(x['start'],x['end']) for x in d['analysis']],d['start'],d['end'])
+    if len(d['analysis'])>1 or mode in ('guided','blind'):
+        av.cover([(x['start'],min(x['end'],x['start']+x['duration']+1e-6)) for x in d['analysis']],d['start'],d['end'])
     for part in d['analysis']:
         if not d['issues']:need(not part['issues'],'窗口仍有未解决的问题')
         need(abs(part['duration']-part['end']+part['start'])<=.10,'片段与原件时长不符')
@@ -168,7 +170,8 @@ def record(av,box,key,signature,task,mode):
     if keyfile.is_file():
         saved=av._load(keyfile)
         if saved.get('id')==ident and saved.get('digest')==fingerprint(saved.get('data')):
-            return evidence(av,saved['data'],mode)
+            try:return evidence(av,saved['data'],mode)
+            except (ValueError,KeyError,TypeError,IndexError):pass  # Incomplete older window. Re-read only in this authorized run.
     data=evidence(av,task(),mode)
     av.reader.write(keyfile,dict(id=ident,digest=fingerprint(data),data=data))
     return data

@@ -203,16 +203,33 @@ def _window(path,start,span,sound,cuts,source,check):
         result=_interpret(_lines(_cmd(tmp),tmp,_prompt(file,span,sound,cuts,source),check),file,span,sound,cuts)
         _check(fingerprint==digest(file),'视频理解期间代理已改变。')
         return dict(result,elapsed=round(time.monotonic()-tick,3),start=round(start,6),end=round(start+span,6),sha256=fingerprint,cuts=cuts)
-def _ranges(start,end,cuts):
+def _rate(path):
+    # Use the actual frame grid for proxy boundaries. A midpoint can fall inside the last frame.
+    from fractions import Fraction
+    try:
+        raw=sp.check_output(['ffprobe','-v','error','-protocol_whitelist','file','-format_whitelist','mov,matroska,webm',
+                             '-select_streams','v:0','-show_entries','stream=avg_frame_rate','-of','csv=p=0',str(path)],
+                            timeout=30,stderr=sp.DEVNULL)
+        rate=float(Fraction(raw.decode().strip().split(',')[0]))
+        if 1<=rate<=240:return rate
+    except (ValueError,OverflowError,OSError,ZeroDivisionError,sp.SubprocessError):pass
+    return None
+
+def _ranges(start,end,cuts,rate=None):
     left=start
     while left<end-.001:
         eligible=[c for c in cuts if left<c<min(end,left+20)]
         right=min(end,left+20)
         if len(eligible)>6:right=(eligible[5]+eligible[6])/2
         if right<end and end-right<.35 and right-left>1:right-=.5
+        if rate and right<end:
+            aligned=round(right*rate)/rate
+            if left<aligned<end and (len(eligible)<=6 or eligible[5]<aligned<eligible[6]):right=aligned
         yield left,right,[round(c-left,5) for c in cuts if left<c<right]
         if right>=end:break
-        left=right-.50 if right-left>2 else right
+        next_start=right-.50 if right-left>2 else right
+        aligned=round(next_start*rate)/rate if rate else next_start
+        left=aligned if left<aligned<=right else next_start
 def inspect_video(path,folder,stage='final',enabled=False,check=None,cuts=None,start=0,seconds=None,before_window=None,after_window=None):
     path=Path(path);folder=Path(folder);pointer=folder/'视频理解.json'
     if enabled is not True:
@@ -235,7 +252,7 @@ def inspect_video(path,folder,stage='final',enabled=False,check=None,cuts=None,s
         r.update(sha256=sha,start=start,end=end,hasAudio=sound,record=tag)
         answers=[]
         prior=getattr(_REQUEST,'context','')
-        for a,b,points in _ranges(start,end,changes):
+        for a,b,points in _ranges(start,end,changes,_rate(path)):
             if check:check()
             if before_window:before_window()
             mode=getattr(_REQUEST,'mode','')
