@@ -9,7 +9,7 @@
 
 <p align="center"><a href="#install">快速安装</a>　·　<a href="#example">试跑一次</a>　·　<a href="references/capabilities.md">能力清单</a>　·　<a href="#contact">联系刘量</a></p>
 
-# 刘量发布技能
+# 刘量 · AI 全自动多平台内容发布技能
 
 我是刘量。我把自己发视频时反复要做的事整理成了一个 Codex 技能。给它一条成片，它可以按账号风格准备封面和文案，核对素材，分平台打包。需要投稿时，再按你的授权操作创作者后台，查回定时或审核结果。
 

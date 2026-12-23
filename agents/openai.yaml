@@ -1,5 +1,5 @@
 interface:
-  display_name: "刘量发布技能"
+  display_name: "刘量 · AI 全自动多平台内容发布技能"
   short_description: "抖音、小红书分平台发布，视频号与公众号默认交给 Kimi Code 执行"
   default_prompt: "用 $liuliang-publish（刘量发布技能）按目标平台准备素材和原创文案，核对热点、原创和 AI 声明。按上下文确认发布时间和点击人，只问缺项，只执行授权操作并给出回执。"
 policy:
