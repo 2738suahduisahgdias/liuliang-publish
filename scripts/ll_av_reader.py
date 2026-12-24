@@ -2,7 +2,7 @@
 """刘量 Studio | 仅本次授权的片段经 Video Understanding 读画面与原声。
 独立于本机技术检查。只采信成功的工具事件。任务内落盘时不保留媒体、引用凭证、提示或 CLI 日志。
 """
-import hashlib, json, math, os, secrets, selectors, shutil, subprocess as sp
+import hashlib, json, math, os, secrets, shutil, subprocess as sp
 import tempfile, threading, time
 from pathlib import Path
 
@@ -80,19 +80,38 @@ def _cmd(tmp):
     return cmd+['-']
 def _lines(cmd,tmp,prompt,check):
     env=dict(HOME=str(Path.home()),CODEX_HOME=str(Path.home()/'.codex'),LANG='en_US.UTF-8',
-             PATH='/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin')
+             PATH=os.environ.get('PATH',''),**{k:os.environ[k] for k in ('SystemRoot','TEMP','TMP','USERPROFILE','LOCALAPPDATA','APPDATA','PATHEXT','COMSPEC') if k in os.environ})
     deadline=time.monotonic()+360
     with sp.Popen(cmd,cwd=tmp,env=env,stdin=sp.PIPE,stdout=sp.PIPE,stderr=sp.DEVNULL) as p:
         try:
-            p.stdin.write(prompt.encode());p.stdin.close()
+            # Concurrent pipe I/O works on Windows and POSIX. Never store media or CLI logs.
+            import queue,threading
+            stream=queue.Queue(maxsize=8)
+            stopping=threading.Event()
+            errors=bytearray()
+            def feed():
+                try:p.stdin.write(prompt.encode());p.stdin.close()
+                except (OSError,ValueError):pass
+            def drain():
+                if p.stderr:
+                    while data:=p.stderr.read1(8192):
+                        errors.extend(data[:max(0,512-len(errors))])
+            def read_pipe():
+                while not stopping.is_set():
+                    try:chunk=p.stdout.read1(65536)
+                    except (OSError,ValueError):chunk=b''
+                    while not stopping.is_set():
+                        try:stream.put(chunk,timeout=.2);break
+                        except queue.Full:continue
+                    if not chunk:return
+            for fn in (drain,read_pipe,feed):threading.Thread(target=fn,daemon=True).start()
             buf=bytearray()
-            with selectors.DefaultSelector() as sel:
-                sel.register(p.stdout,selectors.EVENT_READ)
+            try:
                 while True:
                     if check:check()
                     _check(time.monotonic()<deadline,'视频理解超过六分钟，已中止本窗口，未放行。')
-                    if not sel.select(.3):continue
-                    part=os.read(p.stdout.fileno(),65536)
+                    try:part=stream.get(timeout=.3)
+                    except queue.Empty:continue
                     if not part:break
                     buf.extend(part)
                     _check(len(buf)<64*1024*1024,'单次视频理解回执过大。')
@@ -100,6 +119,8 @@ def _lines(cmd,tmp,prompt,check):
                         stop=buf.index(10)
                         line=buf[:stop];del buf[:stop+1]
                         if line:yield json.loads(line)
+                if buf.strip():yield json.loads(buf)
+            finally:stopping.set()
             _check(p.wait(timeout=10)==0,'视频理解未正常结束，请检查 Codex 登录、插件和额度。')
         finally:
             if p.poll() is None:
